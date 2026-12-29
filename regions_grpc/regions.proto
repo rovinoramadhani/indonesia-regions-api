@@ -1,0 +1,52 @@
+syntax = "proto3";
+
+package indonesia.regions.v1;
+
+enum Level {
+  LEVEL_UNSPECIFIED = 0;
+  PROVINCE = 1;
+  REGENCY = 2;
+  DISTRICT = 3;
+  POSTAL_CODE = 4;
+}
+
+message Region {
+  Level level = 1;
+  string code = 2;
+  string name = 3;
+  string province_code = 4;
+  string regency_code = 5;
+  string district_code = 6;
+}
+
+message GetRequest {
+  Level level = 1;
+  string code = 2;
+}
+
+message ListRequest {
+  Level level = 1;
+  string parent_code = 2;
+  string postal_code = 3;
+}
+
+message ValidateRequest {
+  Level level = 1;
+  string code = 2;
+  string parent_code = 3;
+}
+
+message Regions {
+  repeated Region items = 1;
+}
+
+message Validation {
+  bool valid = 1;
+  Region region = 2;
+}
+
+service RegionsService {
+  rpc Get(GetRequest) returns (Regions);
+  rpc List(ListRequest) returns (Regions);
+  rpc Validate(ValidateRequest) returns (Validation);
+}
