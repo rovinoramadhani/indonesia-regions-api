@@ -16,7 +16,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" \
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/indonesia-regions-api /app/indonesia-regions-api
 
-ENV PORT=50051
-EXPOSE 50051
+ENV PORT=8080
+EXPOSE 8080
 USER nonroot:nonroot
 ENTRYPOINT ["/app/indonesia-regions-api"]

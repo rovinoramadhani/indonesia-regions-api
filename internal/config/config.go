@@ -4,15 +4,13 @@ package config
 import "os"
 
 type Config struct {
-	// Port tempat gRPC server mendengarkan, contoh: "50051".
+	// Port tempat HTTP server mendengarkan, contoh: "8080".
 	Port string
 }
 
 // Load membaca konfigurasi; nilai default dipakai jika env tidak diset.
 func Load() Config {
-	return Config{
-		Port: getEnv("PORT", "50051"),
-	}
+	return Config{Port: getEnv("PORT", "8080")}
 }
 
 func getEnv(key, def string) string {

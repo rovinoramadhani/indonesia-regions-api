@@ -1,0 +1,368 @@
+openapi: 3.0.3
+info:
+  title: Indonesia Regions API
+  version: 1.0.0
+  description: |
+    REST/JSON API untuk data wilayah Indonesia: provinsi, kabupaten/kota, kecamatan, dan kode pos.
+    Data bersumber dari [rovinoramadhani/indonesia-regions-postal-code](https://github.com/rovinoramadhani/indonesia-regions-postal-code),
+    yang mengacu pada data cahyadsn (Kepmendagri No. 300.2.2-2138 Tahun 2025).
+
+    **Format respons**
+    - Sukses: `{"data": ...}`
+    - Gagal: `{"error": {"code": "...", "message": "..."}}`
+    - Endpoint `validate/*` selalu `200` dan menyatakan hasil di field `valid` dan `errors`.
+  license:
+    name: Lihat ketentuan repository sumber data
+servers:
+  - url: http://localhost:8080
+    description: Lokal (default)
+tags:
+  - name: Health
+  - name: Provinsi
+  - name: Kabupaten/Kota
+  - name: Kecamatan
+  - name: Kode Pos
+  - name: Validasi
+
+paths:
+  /healthz:
+    get:
+      tags: [Health]
+      summary: Cek status service
+      responses:
+        "200":
+          description: Service berjalan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: {type: string, example: ok}
+
+  /v1/provinces:
+    get:
+      tags: [Provinsi]
+      summary: Daftar semua provinsi
+      responses:
+        "200":
+          description: Daftar provinsi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: {$ref: "#/components/schemas/Province"}
+
+  /v1/provinces/{code}:
+    get:
+      tags: [Provinsi]
+      summary: Detail satu provinsi
+      parameters:
+        - $ref: "#/components/parameters/ProvinceCode"
+      responses:
+        "200":
+          description: Provinsi ditemukan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/Province"}
+        "400": {$ref: "#/components/responses/InvalidArgument"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /v1/provinces/{code}/regencies:
+    get:
+      tags: [Kabupaten/Kota]
+      summary: Kabupaten/kota dalam sebuah provinsi
+      parameters:
+        - $ref: "#/components/parameters/ProvinceCode"
+      responses:
+        "200":
+          description: Daftar kabupaten/kota
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: {$ref: "#/components/schemas/Regency"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /v1/regencies:
+    get:
+      tags: [Kabupaten/Kota]
+      summary: Daftar kabupaten/kota (opsional difilter provinsi)
+      parameters:
+        - name: province_code
+          in: query
+          required: false
+          description: Kode provinsi. Kosong = semua kabupaten/kota.
+          schema: {type: string, example: "11"}
+      responses:
+        "200":
+          description: Daftar kabupaten/kota
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: {$ref: "#/components/schemas/Regency"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /v1/regencies/{code}:
+    get:
+      tags: [Kabupaten/Kota]
+      summary: Detail satu kabupaten/kota
+      parameters:
+        - $ref: "#/components/parameters/RegencyCode"
+      responses:
+        "200":
+          description: Kabupaten/kota ditemukan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/Regency"}
+        "400": {$ref: "#/components/responses/InvalidArgument"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /v1/regencies/{code}/districts:
+    get:
+      tags: [Kecamatan]
+      summary: Kecamatan dalam sebuah kabupaten/kota
+      parameters:
+        - $ref: "#/components/parameters/RegencyCode"
+      responses:
+        "200":
+          description: Daftar kecamatan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: {$ref: "#/components/schemas/District"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /v1/districts/{code}:
+    get:
+      tags: [Kecamatan]
+      summary: Detail satu kecamatan
+      parameters:
+        - $ref: "#/components/parameters/DistrictCode"
+      responses:
+        "200":
+          description: Kecamatan ditemukan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/District"}
+        "400": {$ref: "#/components/responses/InvalidArgument"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /v1/postal-codes/{postal_code}:
+    get:
+      tags: [Kode Pos]
+      summary: Semua lokasi untuk satu kode pos
+      description: Satu kode pos bisa mencakup lebih dari satu kecamatan (hingga 9).
+      parameters:
+        - $ref: "#/components/parameters/PostalCode"
+      responses:
+        "200":
+          description: Daftar lokasi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: {$ref: "#/components/schemas/PostalLocation"}
+        "400": {$ref: "#/components/responses/InvalidArgument"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /v1/validate/region:
+    post:
+      tags: [Validasi]
+      summary: Validasi hierarki provinsi → kabupaten/kota → kecamatan
+      description: |
+        `province_code` wajib. `regency_code` dan `district_code` opsional, tetapi jika diisi harus ada
+        dan berada di dalam induknya.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/RegionCheck"}
+            examples:
+              valid:
+                summary: Hierarki benar
+                value: {province_code: "11", regency_code: "11.01", district_code: "11.01.01"}
+              salah:
+                summary: Kabupaten bukan milik provinsi
+                value: {province_code: "12", regency_code: "11.01"}
+      responses:
+        "200":
+          description: Hasil validasi (valid atau tidak)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/ValidationResult"}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+
+  /v1/validate/postal-code:
+    post:
+      tags: [Validasi]
+      summary: Validasi kode pos (opsional dicocokkan dengan filter wilayah)
+      description: |
+        `postal_code` harus 5 digit dan terdaftar. Jika filter wilayah diisi, minimal satu lokasi
+        dengan kode pos tersebut harus cocok. Lokasi yang cocok dikembalikan di `matches`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PostalCheck"}
+            examples:
+              tanpaFilter:
+                summary: Tanpa filter
+                value: {postal_code: "10110"}
+              denganFilter:
+                summary: Dengan filter provinsi
+                value: {postal_code: "10110", province_code: "31"}
+      responses:
+        "200":
+          description: Hasil validasi (valid atau tidak)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/ValidationResult"}
+        "400": {$ref: "#/components/responses/InvalidBody"}
+
+components:
+  parameters:
+    ProvinceCode:
+      name: code
+      in: path
+      required: true
+      description: Kode provinsi (2 digit).
+      schema: {type: string, example: "11"}
+    RegencyCode:
+      name: code
+      in: path
+      required: true
+      description: Kode kabupaten/kota (format `PP.KK`).
+      schema: {type: string, example: "11.01"}
+    DistrictCode:
+      name: code
+      in: path
+      required: true
+      description: Kode kecamatan (format `PP.KK.CC`).
+      schema: {type: string, example: "11.01.01"}
+    PostalCode:
+      name: postal_code
+      in: path
+      required: true
+      description: Kode pos 5 digit.
+      schema: {type: string, pattern: "^\\d{5}$", example: "10110"}
+
+  schemas:
+    Province:
+      type: object
+      properties:
+        code: {type: string, example: "11"}
+        name: {type: string, example: "Aceh"}
+    Regency:
+      type: object
+      properties:
+        code: {type: string, example: "11.01"}
+        name: {type: string, example: "Kabupaten Aceh Selatan"}
+        province_code: {type: string, example: "11"}
+    District:
+      type: object
+      properties:
+        code: {type: string, example: "11.01.01"}
+        name: {type: string, example: "Bakongan"}
+        regency_code: {type: string, example: "11.01"}
+    PostalLocation:
+      type: object
+      properties:
+        postal_code: {type: string, example: "10110"}
+        province_code: {type: string, example: "31"}
+        regency_code: {type: string, example: "31.71"}
+        district_code: {type: string, example: "31.71.01"}
+    RegionCheck:
+      type: object
+      required: [province_code]
+      additionalProperties: false
+      properties:
+        province_code: {type: string, example: "11"}
+        regency_code: {type: string, example: "11.01"}
+        district_code: {type: string, example: "11.01.01"}
+    PostalCheck:
+      type: object
+      required: [postal_code]
+      additionalProperties: false
+      properties:
+        postal_code: {type: string, example: "10110"}
+        province_code: {type: string, example: "31"}
+        regency_code: {type: string, example: "31.71"}
+        district_code: {type: string, example: "31.71.01"}
+    FieldError:
+      type: object
+      properties:
+        field: {type: string, example: "regency_code"}
+        message: {type: string, example: "kabupaten/kota tidak ditemukan"}
+    ValidationResult:
+      type: object
+      properties:
+        valid: {type: boolean, example: false}
+        errors:
+          type: array
+          items: {$ref: "#/components/schemas/FieldError"}
+        matches:
+          type: array
+          description: Hanya ada di validasi kode pos.
+          items: {$ref: "#/components/schemas/PostalLocation"}
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              enum: [not_found, invalid_argument, invalid_body, internal]
+            message: {type: string}
+
+  responses:
+    NotFound:
+      description: Data tidak ditemukan
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example: {error: {code: not_found, message: "data tidak ditemukan"}}
+    InvalidArgument:
+      description: Parameter tidak valid (kosong atau format salah)
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example: {error: {code: invalid_argument, message: "input tidak valid"}}
+    InvalidBody:
+      description: Body JSON tidak valid (salah format atau ada field tidak dikenal)
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+          example: {error: {code: invalid_body, message: "body JSON tidak valid"}}

@@ -4,9 +4,9 @@ services:
     image: indonesia-regions-api:latest
     container_name: indonesia-regions-api
     ports:
-      - "${HOST_PORT:-50051}:50051"
+      - "${HOST_PORT:-8080}:8080"
     environment:
-      - PORT=50051
+      - PORT=8080
       # Batas resource: RAM maksimal 500 MB dan 1 core CPU.
       - GOMEMLIMIT=400MiB
     mem_limit: 500m

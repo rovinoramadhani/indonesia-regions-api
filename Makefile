@@ -1,28 +1,16 @@
-PROTO_DIR := proto
-PROTO_FILES := $(shell find $(PROTO_DIR) -name '*.proto')
-export PATH := $(HOME)/go/bin:$(PATH)
+PORT ?= 8080
+IMAGE := indonesia-regions-api:latest
 
-.PHONY: proto build run test
+.PHONY: run build test docker-build deploy undeploy logs status
 
-proto:
-	protoc -I $(PROTO_DIR) \
-		--go_out=. --go_opt=module=indonesia-regions-api \
-		--go-grpc_out=. --go-grpc_opt=module=indonesia-regions-api \
-		$(PROTO_FILES)
+run:
+	PORT=$(PORT) go run .
 
 build:
 	go build -o bin/indonesia-regions-api .
 
-run:
-	go run .
-
 test:
 	go test ./...
-
-# ---- deploy (Docker) ----
-IMAGE := indonesia-regions-api:latest
-
-.PHONY: docker-build deploy undeploy logs status
 
 docker-build:
 	docker build -t $(IMAGE) .

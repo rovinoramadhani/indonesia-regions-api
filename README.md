@@ -1,48 +1,75 @@
-# Indonesia Regions API (gRPC)
+# Indonesia Regions API
 
 🌐 **Bahasa:** Indonesia · [中文](README.zh-CN.md) · [English](README.en.md)
 
-Layanan gRPC ringan untuk data wilayah Indonesia: provinsi, kabupaten/kota, kecamatan, dan kode pos. Dilengkapi endpoint **get**, **list**, dan **validate** (cek hierarki wilayah serta kode pos).
+REST/JSON API ringan untuk data wilayah Indonesia: provinsi, kabupaten/kota, kecamatan, dan kode pos. Dilengkapi endpoint **get**, **list**, dan **validate**. Bisa dipakai dari bahasa apa pun (Laravel, Node, Python, Go, atau curl).
+
+📘 **Dokumentasi API:** jalankan service lalu buka `http://localhost:8080/docs`, atau baca langsung [`docs/openapi.yaml`](docs/openapi.yaml) (format OpenAPI 3.0, mudah dibaca manusia maupun AI).
 
 ## Sumber data
 
-Data utama berasal dari repository **[rovinoramadhani/indonesia-regions-postal-code](https://github.com/rovinoramadhani/indonesia-regions-postal-code)** (folder `json/`):
+Data utama berasal dari **[rovinoramadhani/indonesia-regions-postal-code](https://github.com/rovinoramadhani/indonesia-regions-postal-code)** (folder `json/`): `province.json`, `regency.json`, `district.json`, `postal_code.json`.
 
-- `province.json`
-- `regency.json`
-- `district.json`
-- `postal_code.json`
+Repository tersebut mengekspor data asli milik **cahya dsn** ([github.com/cahyadsn](https://github.com/cahyadsn)), yang mengacu pada Kepmendagri No. 300.2.2-2138 Tahun 2025. Terima kasih kepada penyusun asli.
 
-Repository tersebut mengekspor data dari sumber asli milik **cahya dsn** ([github.com/cahyadsn](https://github.com/cahyadsn)), yang mengacu pada Kepmendagri No. 300.2.2-2138 Tahun 2025. Terima kasih kepada penyusun asli.
+> **Catatan lisensi:** repository sumber belum mencantumkan lisensi yang terdeteksi otomatis. Periksa ketentuan penggunaan data sebelum dipakai secara komersial.
 
-> **Catatan lisensi:** repository sumber belum mencantumkan lisensi yang terdeteksi otomatis. Periksa ketentuan penggunaan data di repository sumber sebelum memakai data ini untuk keperluan komersial.
+Data disalin ke `internal/data/json/` dan di-embed ke binary dengan `go:embed`, sehingga service tidak membutuhkan database saat berjalan.
 
-File JSON disalin ke `internal/data/json/` dan di-embed ke dalam binary dengan `go:embed`, jadi service tidak membutuhkan database maupun file eksternal saat berjalan.
+## Endpoint
 
-## Fitur
-
-| Kategori | RPC | Keterangan |
+| Method | Path | Keterangan |
 |---|---|---|
-| Get | `GetProvince`, `GetRegency`, `GetDistrict` | Ambil satu wilayah berdasarkan kode |
-| Get | `GetPostalCode` | Semua lokasi (kecamatan) untuk satu kode pos |
-| List | `ListProvinces` | Semua provinsi |
-| List | `ListRegencies`, `ListDistricts` | Anak dari provinsi / kabupaten (kosong = semua) |
-| Validate | `ValidateRegion` | Cek provinsi → kabupaten → kecamatan sesuai hierarki |
-| Validate | `ValidatePostalCode` | Cek format 5 digit, keberadaan, dan kecocokan dengan filter wilayah |
+| GET | `/healthz` | Cek status service |
+| GET | `/v1/provinces` | Semua provinsi |
+| GET | `/v1/provinces/{code}` | Detail provinsi |
+| GET | `/v1/provinces/{code}/regencies` | Kabupaten/kota dalam provinsi |
+| GET | `/v1/regencies?province_code=` | Daftar kabupaten/kota (filter opsional) |
+| GET | `/v1/regencies/{code}` | Detail kabupaten/kota |
+| GET | `/v1/regencies/{code}/districts` | Kecamatan dalam kabupaten/kota |
+| GET | `/v1/districts/{code}` | Detail kecamatan |
+| GET | `/v1/postal-codes/{postal_code}` | Lokasi untuk satu kode pos |
+| POST | `/v1/validate/region` | Validasi hierarki provinsi → kabupaten → kecamatan |
+| POST | `/v1/validate/postal-code` | Validasi kode pos, opsional dengan filter wilayah |
+| GET | `/docs` | Dokumentasi interaktif |
+| GET | `/openapi.yaml` | Spesifikasi OpenAPI |
 
-Aturan error: endpoint **Get** mengembalikan status gRPC (`NotFound`, `InvalidArgument`). Endpoint **Validate** selalu `OK` dengan field `valid` dan daftar `errors`.
+### Format respons
+
+- Sukses: `{"data": ...}`
+- Gagal: `{"error": {"code": "not_found", "message": "..."}}` dengan status `404`, `400`, atau `500`
+- Endpoint `validate/*` selalu `200`. Hasil "tidak valid" ada di field `valid` dan `errors`.
+
+### Contoh
+
+```bash
+# Kode pos -> lokasi
+curl http://localhost:8080/v1/postal-codes/10110
+
+# Validasi hierarki wilayah
+curl -X POST http://localhost:8080/v1/validate/region \
+  -H 'Content-Type: application/json' \
+  -d '{"province_code":"11","regency_code":"11.01","district_code":"11.01.01"}'
+
+# Validasi kode pos dengan filter provinsi
+curl -X POST http://localhost:8080/v1/validate/postal-code \
+  -H 'Content-Type: application/json' \
+  -d '{"postal_code":"10110","province_code":"31"}'
+```
 
 ## Struktur project
 
 ```
-main.go                       # titik masuk: config, data, gRPC server, graceful shutdown
-proto/region/v1/region.proto  # kontrak gRPC
+main.go                  # titik masuk: config, data, HTTP server, graceful shutdown
+docs/
+  openapi.yaml           # spesifikasi OpenAPI (sumber dokumentasi)
+  index.html             # halaman Redoc untuk /docs
+  docs.go                # embed dokumentasi ke binary
 internal/
-  pb/region/v1/               # hasil generate protoc (jangan diedit manual)
-  config/                     # konfigurasi dari environment
-  data/                       # embed JSON + index in-memory
-  service/                    # implementasi RPC + test
-  server/                     # gRPC server + reflection
+  config/                # konfigurasi dari environment
+  data/                  # data JSON ter-embed + index in-memory
+  service/               # logika pencarian dan validasi
+  httpapi/               # router, handler, dan test HTTP
 Dockerfile
 docker-compose.yml
 Makefile
@@ -53,15 +80,13 @@ Makefile
 ### Prasyarat
 
 - Go 1.27+
-- `protoc` beserta plugin `protoc-gen-go` dan `protoc-gen-go-grpc` (hanya jika mengubah `.proto`)
 - Docker & Docker Compose (untuk deploy container)
-- [`grpcurl`](https://github.com/fullstorydev/grpcurl) (opsional, untuk mencoba endpoint)
 
 ### 1. Jalankan langsung dengan Go
 
 ```bash
-make run              # default port 50051
-PORT=50055 make run   # ganti port
+make run              # default port 8080
+PORT=9000 make run    # ganti port
 ```
 
 ### 2. Build binary
@@ -74,7 +99,7 @@ make build            # hasil di bin/indonesia-regions-api
 ### 3. Deploy sebagai service (Docker)
 
 ```bash
-make deploy           # build image & jalankan di background
+make deploy           # build image dan jalankan di background
 make status           # cek status
 make logs             # lihat log
 make undeploy         # hentikan
@@ -82,49 +107,24 @@ make undeploy         # hentikan
 
 Container otomatis hidup lagi setelah crash dan setelah reboot (selama Docker berjalan). Batas resource di `docker-compose.yml`: **RAM 500 MB** dan **1 CPU**.
 
-Port host bisa diubah dengan variabel `HOST_PORT`:
+Ganti port host dengan `HOST_PORT`:
 
 ```bash
 HOST_PORT=6000 make deploy
 ```
 
-### 4. Regenerasi kode gRPC
-
-Jalankan hanya jika `proto/region/v1/region.proto` berubah:
-
-```bash
-make proto
-```
-
-### 5. Test
+### 4. Test
 
 ```bash
 make test
 ```
 
-### 6. Mencoba endpoint
-
-```bash
-# Kode pos -> lokasi
-grpcurl -plaintext -d '{"postal_code":"10110"}' localhost:50051 region.v1.RegionService/GetPostalCode
-
-# Validasi hierarki wilayah
-grpcurl -plaintext -d '{"province_code":"11","regency_code":"11.01","district_code":"11.01.01"}' \
-  localhost:50051 region.v1.RegionService/ValidateRegion
-
-# Validasi kode pos dengan filter provinsi
-grpcurl -plaintext -d '{"postal_code":"10110","province_code":"31"}' \
-  localhost:50051 region.v1.RegionService/ValidatePostalCode
-```
-
-Karena reflection aktif, daftar service bisa dilihat dengan `grpcurl -plaintext localhost:50051 list`.
-
 ## Konfigurasi
 
 | Variabel | Default | Keterangan |
 |---|---|---|
-| `PORT` | `50051` | Port gRPC server di dalam container/host |
-| `HOST_PORT` | `50051` | Port yang diekspos ke host (compose) |
+| `PORT` | `8080` | Port HTTP di dalam container/host |
+| `HOST_PORT` | `8080` | Port yang diekspos ke host (compose) |
 | `GOMEMLIMIT` | `400MiB` | Batas memori Go di compose |
 
 ## Lisensi

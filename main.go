@@ -1,16 +1,18 @@
-// Command indonesia-regions-api menjalankan gRPC server data wilayah Indonesia.
+// Command indonesia-regions-api menjalankan REST API data wilayah Indonesia.
 package main
 
 import (
+	"context"
+	"errors"
 	"log"
-	"net"
-	"os"
+	"net/http"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"indonesia-regions-api/internal/config"
 	"indonesia-regions-api/internal/data"
-	"indonesia-regions-api/internal/server"
+	"indonesia-regions-api/internal/httpapi"
 	"indonesia-regions-api/internal/service"
 )
 
@@ -22,24 +24,29 @@ func main() {
 		log.Fatalf("gagal memuat data wilayah: %v", err)
 	}
 
-	lis, err := net.Listen("tcp", ":"+cfg.Port)
-	if err != nil {
-		log.Fatalf("gagal listen di port %s: %v", cfg.Port, err)
+	srv := &http.Server{
+		Addr:              ":" + cfg.Port,
+		Handler:           httpapi.New(service.New(store)),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 
-	srv := server.New(service.New(store))
-
 	// Graceful shutdown saat menerima SIGINT/SIGTERM.
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
 	go func() {
-		sig := make(chan os.Signal, 1)
-		signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
-		<-sig
+		<-ctx.Done()
 		log.Println("menghentikan server...")
-		srv.GracefulStop()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(shutdownCtx)
 	}()
 
-	log.Printf("gRPC server berjalan di :%s", cfg.Port)
-	if err := srv.Serve(lis); err != nil {
+	log.Printf("REST API berjalan di :%s (dokumentasi: /docs)", cfg.Port)
+	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatalf("server berhenti: %v", err)
 	}
 }
