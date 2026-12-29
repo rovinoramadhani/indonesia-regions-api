@@ -1,0 +1,146 @@
+syntax = "proto3";
+
+package region.v1;
+
+option go_package = "indonesia-regions-api/internal/pb/region/v1;regionv1";
+
+// RegionService menyediakan pencarian dan validasi wilayah Indonesia
+// (provinsi, kabupaten/kota, kecamatan, dan kode pos).
+service RegionService {
+  // ----- Get -----
+  rpc GetProvince(GetProvinceRequest) returns (GetProvinceResponse);
+  rpc GetRegency(GetRegencyRequest) returns (GetRegencyResponse);
+  rpc GetDistrict(GetDistrictRequest) returns (GetDistrictResponse);
+  rpc GetPostalCode(GetPostalCodeRequest) returns (GetPostalCodeResponse);
+
+  // ----- List (anak dari sebuah induk) -----
+  rpc ListProvinces(ListProvincesRequest) returns (ListProvincesResponse);
+  rpc ListRegencies(ListRegenciesRequest) returns (ListRegenciesResponse);
+  rpc ListDistricts(ListDistrictsRequest) returns (ListDistrictsResponse);
+
+  // ----- Validate -----
+  rpc ValidateRegion(ValidateRegionRequest) returns (ValidateRegionResponse);
+  rpc ValidatePostalCode(ValidatePostalCodeRequest) returns (ValidatePostalCodeResponse);
+}
+
+// ---------- Model ----------
+
+message Province {
+  string code = 1; // contoh: "11"
+  string name = 2; // contoh: "Aceh"
+}
+
+message Regency {
+  string code = 1;          // contoh: "11.01"
+  string name = 2;          // contoh: "Kabupaten Aceh Selatan"
+  string province_code = 3; // contoh: "11"
+}
+
+message District {
+  string code = 1;         // contoh: "11.01.01"
+  string name = 2;         // contoh: "Bakongan"
+  string regency_code = 3; // contoh: "11.01"
+}
+
+message PostalCode {
+  string postal_code = 1;   // contoh: "10110"
+  string province_code = 2;
+  string regency_code = 3;
+  string district_code = 4;
+}
+
+// ---------- Get ----------
+
+message GetProvinceRequest {
+  string code = 1;
+}
+
+message GetProvinceResponse {
+  Province province = 1;
+}
+
+message GetRegencyRequest {
+  string code = 1;
+}
+
+message GetRegencyResponse {
+  Regency regency = 1;
+}
+
+message GetDistrictRequest {
+  string code = 1;
+}
+
+message GetDistrictResponse {
+  District district = 1;
+}
+
+// GetPostalCode mengembalikan semua lokasi (kecamatan) yang memakai kode pos tersebut.
+message GetPostalCodeRequest {
+  string postal_code = 1;
+}
+
+message GetPostalCodeResponse {
+  repeated PostalCode locations = 1;
+}
+
+// ---------- List ----------
+
+message ListProvincesRequest {}
+
+message ListProvincesResponse {
+  repeated Province provinces = 1;
+}
+
+message ListRegenciesRequest {
+  string province_code = 1; // kosong = semua kabupaten/kota
+}
+
+message ListRegenciesResponse {
+  repeated Regency regencies = 1;
+}
+
+message ListDistrictsRequest {
+  string regency_code = 1; // kosong = semua kecamatan
+}
+
+message ListDistrictsResponse {
+  repeated District districts = 1;
+}
+
+// ---------- Validate ----------
+
+// FieldError menjelaskan satu kesalahan validasi pada sebuah field.
+message FieldError {
+  string field = 1;   // contoh: "regency_code"
+  string message = 2; // contoh: "kabupaten tidak ditemukan"
+}
+
+// ValidateRegion memeriksa hierarki wilayah. Field boleh kosong;
+// jika diisi, kode harus ada dan harus termasuk dalam induknya.
+message ValidateRegionRequest {
+  string province_code = 1;
+  string regency_code = 2;
+  string district_code = 3;
+}
+
+message ValidateRegionResponse {
+  bool valid = 1;
+  repeated FieldError errors = 2;
+}
+
+// ValidatePostalCode memeriksa format dan keberadaan kode pos.
+// Filter wilayah bersifat opsional; jika diisi, minimal satu lokasi
+// dengan kode pos tersebut harus cocok dengan filter.
+message ValidatePostalCodeRequest {
+  string postal_code = 1;
+  string province_code = 2;
+  string regency_code = 3;
+  string district_code = 4;
+}
+
+message ValidatePostalCodeResponse {
+  bool valid = 1;
+  repeated FieldError errors = 2;
+  repeated PostalCode matches = 3; // lokasi yang cocok dengan filter
+}

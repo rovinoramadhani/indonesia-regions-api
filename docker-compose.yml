@@ -1,0 +1,17 @@
+services:
+  indonesia-regions-api:
+    build: .
+    image: indonesia-regions-api:latest
+    container_name: indonesia-regions-api
+    ports:
+      - "${HOST_PORT:-50051}:50051"
+    environment:
+      - PORT=50051
+      # Batas resource: RAM maksimal 500 MB dan 1 core CPU.
+      - GOMEMLIMIT=400MiB
+    mem_limit: 500m
+    memswap_limit: 500m
+    cpus: 1.0
+    # Otomatis jalan lagi jika crash, dan ikut hidup setelah Docker/reboot.
+    restart: unless-stopped
+    stop_grace_period: 15s
